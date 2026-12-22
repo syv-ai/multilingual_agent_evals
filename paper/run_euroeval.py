@@ -1,6 +1,7 @@
 """Run native EuroEval on hash-verified, local MultiIFEval CSV inputs."""
 
 import argparse
+import hashlib
 import json
 from contextlib import chdir
 from pathlib import Path
@@ -92,11 +93,15 @@ def main() -> None:
         ),
     )
     args.run_dir.mkdir(parents=True)
+    input_manifest = (args.input_dir / "manifest.json").read_bytes()
+    retained_manifest = args.run_dir / "input-manifest.json"
+    retained_manifest.write_bytes(input_manifest)
     (args.run_dir / "run-manifest.json").write_text(
         json.dumps(
             {
                 "run_dir": str(args.run_dir),
-                "input_manifest": str(args.input_dir / "manifest.json"),
+                "input_manifest": str(retained_manifest),
+                "input_manifest_sha256": hashlib.sha256(input_manifest).hexdigest(),
                 "cache_dir": str(args.cache_dir),
                 "native_model_outputs": str(args.run_dir / "*-model-outputs.json"),
                 "native_results": str(
@@ -106,6 +111,9 @@ def main() -> None:
                 "models": args.model,
                 "num_iterations": args.num_iterations,
                 "generative_type": args.generative_type,
+                "requested_token_limits": {
+                    dataset.name: dataset.max_generated_tokens for dataset in datasets
+                },
                 "debug": True,
             },
             indent=2,
