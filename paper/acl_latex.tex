@@ -38,74 +38,61 @@
 
 
 \begin{abstract}
-
-We describe two distinct multilingual resources for evaluating agent-relevant
-capabilities: MultiIFEval for verifiable instruction following and MultiBFCL for
-tool calling. MultiIFEval is publicly released in 305 language configurations,
-translated from IFEval \cite{zhou2023ifeval}. MultiBFCL is also publicly released
-in 305 language configurations, translated from the BFCL-v2 subsets distributed
-with the upstream BFCL-v4 files \cite{bfcl-upstream}. These release counts do not
-imply that all translated examples have been validated. The pipelines use target-language context but preserve different
-parts of their source tasks. We outline separate, limited evaluation protocols
-rather than claiming comprehensive model results or equivalent quality across
-languages. This draft is a combined resource-paper framework, not a completed
-benchmark comparison.
-
+We present MultiIFEval and MultiBFCL as separate multilingual resources for
+verifiable instruction following and tool calling. Each pinned release contains
+305 language configurations. MultiIFEval contains 158,668 prompts and 242,855
+instruction occurrences; MultiBFCL contains 762,805 examples across ten
+call-generation categories. We audit structure and source alignment across all
+610 configurations and exercise MultiIFEval's native checkers offline. An
+exception-only input policy excludes 56 MultiIFEval examples, without modifying
+the releases. Targeted diagnostics distinguish representational warnings from
+literal-reference disagreements and checker permissiveness. Five public human
+IFEval references support source-aligned comparison candidates, while exact
+content joins establish the provenance of retained Danish model outputs.
+These findings establish resource coverage and bounded protocol evidence, not
+semantic validity in every language or a completed all-language evaluation.
 \end{abstract}
-
 
 \section{Introduction}
 \label{sec:intro}
+Instruction following and tool calling test different capabilities: satisfying
+response constraints and selecting functions with appropriate arguments.
+English benchmarks provide useful starting points, but translating their prompts
+does not automatically preserve task meaning, difficulty or checker applicability.
 
-Instruction following evaluation has become central to developing practical AI systems
-capable of understanding and executing natural language commands. The release of IFEval
-\cite{zhou2023ifeval} established a standardised framework for measuring how well models
-can follow verifiable instructions in English, providing a rigorous benchmark that goes
-beyond traditional task completion metrics. However, IFEval's English-only scope reveals
-a critical limitation: as large language models are increasingly deployed across diverse
-linguistic contexts, evaluation benchmarks confined to English fail to capture
-performance disparities that arise from multilingual instruction following.
+We release and audit two resources rather than combining their scores.
+MultiIFEval adapts IFEval~\cite{zhou2023ifeval}; MultiBFCL adapts ten BFCL-v2
+call-generation categories distributed in the upstream v4 file
+layout~\cite{bfcl-upstream}. Both releases contain 305 configurations, including
+English, but retain different fields and have different validation requirements.
+Their English configurations must not be assumed to reproduce the original
+English benchmarks unchanged.
 
-Existing multilingual instruction-following datasets cover fewer languages:
-M-IFEval covers French, Japanese, and Spanish \cite{dussolle-etal-2025-ifeval};
-XIFBench covers six languages \cite{li2025xifbench}; and Marco-Bench-MIF covers
-30 \cite{zeng-etal-2025-marco}. These resources differ in their construction and
-evaluation procedures. Wider coverage creates new opportunities for analysis, but
-translated constraints can also become invalid or unnatural.
-
-We present two separate datasets rather than a single combined benchmark.
-\textbf{MultiIFEval} extends English IFEval prompts and verifiable constraints to
-305 language configurations and is already public on Hugging Face.
-\textbf{MultiBFCL} adapts the BFCL-v2 tool-calling subsets and is public in
-305 language configurations. Both use examples of target-language text as
-context, but their fields, checkers, and validation needs differ. A reviewer-facing
-anonymous access route for any released resource remains to be arranged.
-
-This paper's contribution is the construction and analysis of two complementary
-multilingual evaluation resources. Dataset coverage is not evidence of model
-performance: we propose only a small instruction-following demonstration and a
-separate, still-to-be-established tool-use evaluation protocol. Neither a joint
-score nor an all-language leaderboard is claimed.
-
+Our contributions are the resource inventories, frozen source-alignment and
+checker audits, explicit input exclusions, and provenance-aware comparison
+preparation. We distinguish \emph{released}, \emph{audited},
+\emph{human-reference-comparison}, and \emph{successfully evaluated} coverage.
+The intended empirical scope is a broad Luna baseline with matched comparisons
+where credible human references exist; that scope is not yet a completed result.
+Neither a joint benchmark score nor an all-language leaderboard is claimed.
 
 \section{Related Work}
 \label{sec:related-work}
 
 \paragraph{IFEval}
 % Original English benchmark
-\cite{zhou2023ifeval} introduced IFEval, the first systematic benchmark for instruction-following evaluation in large language models. IFEval comprises approximately 500 prompts with verifiable constraints that can be checked programmatically, enabling objective binary evaluation of whether models successfully follow instructions. The benchmark covers four constraint types: content inclusion/exclusion, formatting requirements, length constraints, and punctuation rules. While IFEval established a rigorous framework for measurable instruction-following assessment, its scope is limited to English, leaving open the question of how models perform when following instructions in other languages.
+\cite{zhou2023ifeval} introduced IFEval for programmatically verifiable instruction following. The pinned source contains 541 prompts and 25 instruction types, including response-language, casing, length and formatting requirements. Its checkers enable objective binary scoring of specified constraints, but do not exhaust semantic task correctness. The original resource is English; multilingual extensions must distinguish translated tasks, language-specific constraints and checker applicability.
 
 \paragraph{M-IFEval}
-% 3 languages, translated + language-specific
-\cite{dussolle-etal-2025-ifeval} extended IFEval to three languages---French, Japanese, and Spanish---creating M-IFEval. This work evaluated both translated versions of the original English prompts and language-specific instructions designed natively in each target language. Their evaluation of 8 LLMs revealed notable cross-lingual performance gaps, with models generally performing worse on non-English instructions even when capabilities appeared comparable on English tasks. M-IFEval demonstrated that instruction-following quality does not transfer uniformly across languages, motivating broader multilingual evaluation.
+\cite{dussolle-etal-2025-ifeval} introduce French, Japanese and Spanish evaluation using shared English IFEval instruction types alongside new language-specific constraints. Native-speaker language leads select and edit LLM-generated prompts and develop checkers. This is not evidence that the benchmark consists of translated original English prompt pairs. Its results motivate examining variation across languages and instruction types without assuming a controlled translation effect.
 
 \paragraph{XIFBench}
 % 6 languages, constraint-based taxonomy
-\cite{li2025xifbench} introduced XIFBench, expanding coverage to 6 languages with a fine-grained constraint taxonomy organised into five categories: Content, Style, Situation, Format, and Numerical constraints. XIFBench comprises 558 instructions designed to test specific constraint types, enabling diagnostic analysis of where models fail. Their taxonomy provides a structured framework for understanding instruction-following weaknesses, though coverage remains limited to a small set of predominantly high-resource languages.
+\cite{li2025xifbench} introduce XIFBench with 558 instructions in six languages spanning different resource levels. Additional constraints cover content, style, situation, format and numerical requirements. Its requirement-based evaluation uses English semantic anchors, offering a complementary approach to executable IFEval checks.
 
 \paragraph{Multi-IF}
 % 8 languages, multi-turn
-\cite{he2024multi} further expanded multilingual instruction following to 8 languages with Multi-IF, introducing the critical dimension of multi-turn interaction. Rather than evaluating single-turn instructions, Multi-IF assesses how well models follow sequences of constraints across multiple conversational turns. Their findings showed that models struggle significantly more with multi-turn constraints compared to single-turn instructions, with performance degrading as the number of constraints accumulates across turns. This work highlighted that real-world instruction following often requires maintaining constraints over extended interactions, not just single prompts.
+\cite{he2024multi} extend IFEval to English plus seven languages and multi-turn interaction. Their abstract reports 4,501 three-turn multilingual conversations using a hybrid LLM/human construction process. Reported adherence declines over turns, motivating a distinction between single-turn translated constraints and multi-turn conversational requirements.
 
 \paragraph{Marco-Bench-MIF}
 % 30 languages, localisation vs translation
@@ -120,204 +107,261 @@ the current v4 file layout. Translating the user-facing instruction while
 retaining tool metadata creates a different cross-lingual evaluation problem
 from translating IFEval's verifiable response constraints.
 
-\section{MultiIFEval: Instruction Following}
-\label{sec:dataset-generation}
+\section{Resources and Construction}
+\label{sec:resources}
+\subsection{Translation mechanism and historical evidence}
+The inspected pipelines condition translation on target-language text from
+MultiWikiQA~\cite{multiwikiqa-card}. They select shuffled contexts with a
+low-ASCII-punctuation preference. MultiIFEval translates prompts and
+language-dependent constraint arguments after adapting or removing selected
+source constraints; instruction identifiers and argument names are retained.
+Its structured-output representation uses name--value pairs that are converted
+back into checker arguments. MultiBFCL translates selected user-facing message
+content while retaining tool definitions and possible-answer references.
+Its current loader translates the first message and, when that message is a
+system message, the following message. BFCL checkpoints resume by source ID;
+the inspected IFEval CLI instead skips an existing language checkpoint.
 
-For each English IFEval example, we prompt
-Gemini-3-flash-preview~\cite{google-ai2026gemini-3-flash-preview} to translate the
-prompt and localise language-dependent constraint values. Before generation,
-English-specific constraints are adapted or removed where unsupported; the
-resulting \texttt{instruction\_id\_list} is then held fixed. The zero-shot
-prompt includes
-a randomly selected Wikipedia article in the target language as contextual text;
-this may help localisation, but does not guarantee factual or cultural accuracy.
-Figure~\ref{fig:prompt} shows the generation prompt.
+Structured-output validation checks representation, not semantic equivalence.
+The pinned cards report Gemini-3-flash-preview for MultiIFEval and GPT-6-sol for
+MultiBFCL. These reports are distinct from present CLI defaults and do not
+establish immutable historical deployments or per-example settings. Historical
+context identifiers, random states and exact construction-source revisions are
+not established by the available records. A census of all 305 retained BFCL
+checkpoint files finds 762,805 records with only the four benchmark fields:
+no top-level model, timestamp, context/article identifier or revision metadata.
+This does not rule out separate historical logs.
 
-The generation schema represents \texttt{kwargs} as lists of name--value pairs
-because the model's structured-output schema did not support dictionary-valued
-fields. We convert these back to the evaluator's expected constraint metadata.
-A valid JSON shape alone cannot establish that the translated prompt and its
-machine-checkable constraints still mean the same thing.
+Conditioning text has no dedicated field in either release. This is not proof
+that article wording is absent from generated prompts. Context selection and
+possible incorporation of third-party material remain provenance limitations.
 
+\subsection{Pinned released coverage}
+\label{sec:coverage}
+MultiIFEval provides \texttt{key}, \texttt{prompt},
+\texttt{instruction\_id\_list} and \texttt{kwargs} in test-only configurations.
+MultiBFCL provides \texttt{id}, \texttt{question}, \texttt{function} and
+\texttt{ground\_truth}. Table~\ref{tab:inventory} distinguishes rows from
+instruction occurrences; these quantities are not common scoring units.
 
-\begin{figure*}[h]
+\begin{table}[t]
 \centering
 \small
-\begin{verbatim}
-You are a professional translator from English to {target_language} (language code:
-'{target_language_code}').
+\begin{tabular}{lrr}
+\hline
+ & MultiIFEval & MultiBFCL \\
+\hline
+Configurations & 305 & 305 \\
+Released rows & 158,668 & 762,805 \\
+Rows/configuration & 399--524 & 2,501 \\
+Instruction occurrences & 242,855 & --- \\
+Native-load rows & 158,612 & 762,805 \\
+\hline
+\end{tabular}
+\caption{Pinned released coverage, including English. Configuration availability
+is not equivalent to semantic validation or successful model evaluation. Native-load rows use frozen input policy and offline preflights only.}
+\label{tab:inventory}
+\end{table}
 
-Here is an instruction-following example in English:
+The structural audit covers all 610 configurations, with no duplicate IDs,
+unexpected source IDs or structural-error configurations. All MultiIFEval
+configurations omit the same 17 original-source IDs; those source examples
+contain only language-response constraints. Historical logs do not establish
+the causes of all other omissions. No audited released MultiIFEval configuration
+retains a \texttt{language:response\_language} checker.
 
-<example>
-{"prompt": <prompt>, "instruction_id_list": <instruction_id_list>, "kwargs": <kwargs>}
-</example>
+MultiBFCL covers simple Python, Java and JavaScript calls; multiple, parallel
+and parallel-multiple calls; and live simple, multiple, parallel and
+parallel-multiple calls. Tool metadata and reference fields are unchanged
+against the English release in all 305 configurations. A candidate upstream
+snapshot matches all 2,501 English-release IDs and normalized references, but
+1,805 question fields differ. Matching this candidate does not prove that it
+was the historical construction source. Original-source English baselines
+must therefore be evaluated separately from English release configurations.
 
-You need to translate the example to {target_language}. This means the following:
+\subsection{Public human references}
+We pinned public IFEval references in Danish, Estonian, Greek, Catalan and
+Spanish~\cite{ifeval-da-card,dorkin2025ifeval-et,ifeval-el-card,ifeval-ca-card,ifeval-es-card}.
+Their cards describe manual translation or adaptation; detailed workflows and
+qualifications differ. The Danish card credits Rasmus Larsen, Nathalie Hau
+Sørensen and Kenneth Enevoldsen. We do not describe these resources as an
+error-free gold standard or equate source-ID alignment with semantic equivalence.
+No independent human BFCL translation has been confirmed. Gated references
+remain outside the accessible comparison inventory.
 
-1. The `prompt` should be translated to {target_language}. You should localise these to
-   {target_language} and its country's culture.
-2. The `instruction_id_list` should remain exactly the same.
-3. The keys in the kwargs dictionaries should be completely unchanged, and the values
-   should _only_ be changed if they contain English words or phrases, which would need
-   to be changed to the equivalent in {target_language}.
-
-Here is an example of some text written in {target_language}:
-
-<{target_language_code}_example>
-{wikipedia_article_in_target_language}
-</{target_language_code}_example>
-
-You should return the translated example in JSON format, with the following structure:
-
-- `new_prompt` (str): The translated prompt.
-- `new_instruction_id_list` (list[str]): The unchanged input instruction IDs.
-- `new_kwargs` (list[list[dict]]): The translated keyword arguments.
-
-Here the `new_kwargs` must be a list of the same length as the
-`new_instruction_id_list`, containing lists of dicts, each with keys `name` and `value`,
-where `name` is the name of the keyword argument and `value` is the value of the keyword
-argument. Each list of kwarg dicts should be the keyword arguments for the corresponding
-instruction ID in the `new_instruction_id_list`.
-\end{verbatim}
-\caption{Prompt used to generate the MultiIFEval dataset.}
-\label{fig:prompt}
-\end{figure*}
-
-
-\subsection{Manual Danish Translation}
-\label{sec:manual-danish-translation}
-
-Two native Danish speakers also prepared a manual Danish translation of IFEval.
-This provides a potential reference for a targeted translation-quality check,
-subject to alignment of prompt IDs, availability of the manual data, and a
-reported validation protocol. We do not treat a manual translation as an
-error-free gold standard or assert unreported human-validation results.
-
-\subsection{Machine Translated Dataset}
-\label{sec:mt-dataset}
-
-The public Hub release has 305 language configurations with a \texttt{test}
-split and the columns \texttt{key}, \texttt{prompt},
-\texttt{instruction\_id\_list}, and \texttt{kwargs}. Each config contains a
-subset of the original prompts: generation or validation failures may remove
-individual examples. The number of examples per language and the handling of
-missing examples should be reported from a pinned release before submission.
-The dataset's licence is CC BY-NC-SA 4.0. Automatic structure and ID checks do
-not substitute for assessing semantic preservation or native-speaker quality.
-
-
-\section{MultiBFCL: Tool Calling}
-\label{sec:multi-bfcl}
-
-MultiBFCL translates the BFCL-v2 categories retained in the BFCL-v4 upstream
-file layout \cite{bfcl-upstream}. The source loader currently selects ten
-single-turn categories, including simple, parallel, multiple, and live variants,
-from the upstream input and possible-answer files. These files are currently
-fetched from a moving upstream branch; the source commit and exact subset counts
-must be pinned before submission. The project obtains candidate language codes
-from MultiWikiQA and intersects them with its own language definitions. The
-released MultiBFCL repository lists 305 test-only language configurations;
-per-language sample counts and source revisions must still be audited.
-
-The translation prompt provides a target-language context excerpt and asks an
-LLM for a translated instruction. In the current implementation only the first
-message's content is translated, plus the second message when the first is a
-system message. Function signatures, descriptions, and other fields are not
-translated. Translations are appended to per-language JSONL checkpoints that
-can be resumed by example ID. Structured output validates the shape of the
-translation, not whether it preserves the intended call or argument semantics.
-The MultiBFCL release is available under CC BY-NC 4.0, but this draft does not
-assert that every translation is complete or human-validated. The upstream
-BFCL and target-language context provenance and redistribution terms still
-require review.
-
-\section{Evaluation Plan}
+\section{Offline Audits and Evaluation Protocol}
 \label{sec:evaluation}
+\subsection{Native IFEval compatibility}
+Using EuroEval 18.3.0, we exercise registered constraints offline without model
+inference. The audit covers 242,855 instruction occurrences and 51,954 distinct
+checker-argument combinations. It records 57 exceptions affecting 56 examples
+in 27 configurations: multi-code-point letter arguments, unsupported translated
+capital-word comparison relations, one invalid keyword regex and unsupported
+exact-count relations.
+Successful synthetic execution does not establish semantic or script validity.
 
-\subsection{MultiIFEval demonstration}
+Our frozen, exception-only policy excludes an entire source example if any
+released constraint raises in the audited procedure. It removes 56 rows and
+90 instruction occurrences before generation, leaving 158,612 rows and 242,765
+checks. Released snapshots and translation checkpoints are unchanged. Further
+applicability findings require a disclosed policy revision, not silent repairs
+or output-dependent exclusions.
 
-We plan a deliberately small demonstration of the released resource rather than a
-full 305-language model survey. The initial comparison uses Danish and English
-as a reference pair; German and French can be added if compute permits. We
-will evaluate one or two small, instruction-tuned, non-reasoning decoder models
-(e.g., Qwen2.5-1.5B-Instruct and Qwen2.5-3B-Instruct), with no few-shot examples.
-The final submission must name exact model and dataset revisions, inference
-settings, sample counts, and hardware. We do not use encoder-only models for
-generative instruction following.
+We verify native local CSV loading and retrieval-time reference decoding for
+all 305 configurations. Sparse checker arguments avoid Arrow's null padding.
+A public-interface native scoring control reproduces a hand-calculated
+instruction accuracy of $2/3$ without inference. This verifies the exercised
+loading, reference and scoring path, not generation transport or tokenization.
+The metric is instruction-level micro accuracy over registered checks, not
+prompt-level accuracy or the complete original IFEval strict/loose protocol.
 
-\paragraph{Reproducibility}
-We will use EuroEval's existing instruction-following task with \emph{local}
-\texttt{DatasetConfig} objects referencing the public language-specific Hub
-configs; no changes to EuroEval are required. Its checker consumes the
-\texttt{prompt}, \texttt{instruction\_id\_list}, and \texttt{kwargs} fields.
-The local configuration and example invocation are included with this paper.
-We will report EuroEval's instruction-accuracy metric, the number of evaluated
-examples and applicable constraints, and any scorer incompatibilities or
-language-dependent checking errors. Scores for these few languages cannot
-support conclusions about the remaining language configurations.
+Native generation collapses repeated newlines and strips outer prompt
+whitespace; 15,351 released prompts trigger the corresponding normalization
+screen. The input export retains raw text. Bootstrap sampling is with replacement,
+so ten iterations neither imply ten independent generation runs nor guarantee
+complete unique-example coverage. Output, reference, failure and source-ID
+coverage must be verified separately. Persistent native debug output retention
+is configured, but end-to-end generation/evidence transport remains unvalidated.
 
-\paragraph{Planned results (not yet measured)}
-Insert a table of actual per-model, per-language scores with sample sizes,
-followed by a short error analysis of constraint mismatches and translation
-artefacts. Do not infer cross-lingual model rankings from unrun experiments.
-If the manual Danish dataset and a documented assessment are available, add
-an aligned, small qualitative comparison; otherwise omit human-validation
-claims. The published English and Danish configurations are not themselves
-manual-versus-machine parallel evaluations.
+Static inspection covers all 25 released checker contracts. Casing uses Python predicates; word counts include English-default NLTK punctuation tokens; sentence counting defaults to English unless a model is named. Regex interpolation, ASCII formatting markers, code-point character counts and permissive JSON parsing impose further conventions. A corpus census finds 1,613 casing-constrained prompts with no cased characters across 65 configurations. This is a prompt-text observation, not evidence that every valid response is uncased or that those checks are invalid. The released checker-ID set contains no response-language checker; native instruction accuracy therefore does not certify the requested response language. No new exclusions follow from these applicability findings.
 
-\subsection{MultiBFCL evaluation}
+The installed aggregate averages iteration scores and reports a normal half-width
+$1.96s/\sqrt{B}$, where $s$ is their sample standard deviation and $B$ their
+count. Its exported historical intervals are labelled bootstrap, but this
+formula measures precision of the resampling mean, not the bootstrap standard
+error of the underlying estimator. We do not reuse those intervals as paired
+source-example uncertainty. Matched comparisons require their own shared-example
+resampling and metric recomputation.
 
-EuroEval already registers tool calling for 31 translated MultiBFCL languages
-plus English BFCL-v2, using a separate tool-calling accuracy metric. Its
-converted mini datasets may require access; our companion local configuration
-converts the public MultiBFCL fields instead, without modifying EuroEval.
-The current EuroEval scorer's bootstrap path samples with replacement, so
-report the unique examples covered rather than equating draws with full coverage.
-Select a frozen translated subset, run a small non-reasoning model with the
-relevant tool definitions, and score calls against the corresponding possible
-answers using an upstream-compatible checker. Prompt translation alone does not make the
-original answers valid across languages. Before reporting scores, verify
-alignment by ID, exact-match or execution semantics for each selected category,
-and whether untranslated tool descriptions leak English task cues. No MultiBFCL
-model evaluation has been run for this paper; do not use MultiIFEval instruction
-accuracy as a proxy for tool-call correctness.
+\subsection{Literal diagnostics}
+A literal-presence screen yields 710 warning occurrences across 610 rows in
+182 configurations. Its disjoint categories are 417 other differences,
+277 arguments matching English-release literals but absent from translated
+prompts, 15 regex-presence matches and one Unicode/whitespace-equivalent case.
+These are screening signals, not population translation-defect estimates.
+
+Twenty targeted native-checker probes distinguish 13 case-insensitive regex
+explanations, one Unicode-escape explanation, one vacuous regex alternative
+and five disagreements between a visible requested span and its stored literal.
+For example, a quoted Greek ending uses a semicolon while its checker expects
+an ASCII question mark; exact copying is rejected by that individual checker.
+A keyword regex beginning with an empty alternative accepts an unrelated
+control string. These observations concern checker contracts and selected
+examples, not full-task model responses or independent multilingual judgment.
+No exclusions were added from these probes.
+
+\subsection{BFCL protocol status}
+MultiBFCL uses a separate native tool-calling metric. Built-in language support
+and local registrations do not establish full-release coverage: the built-in
+English BFCL dataset is not English MultiBFCL, and derived minis are not the
+complete release. Frozen public-data conversion must preserve example IDs,
+offered function definitions and all accepted reference alternatives.
+
+An explicit public-release CSV/configuration preflight also loads all 305 BFCL configurations: 762,805 rows, with ordered IDs, supplied schema/reference JSON and literal message content preserved. It does not validate semantic preservation, actual model-role transport or generation. The current paper CLI exposes only four languages; the all-configuration preflight uses explicit native dataset configurations, not an already integrated broad runner.
+
+Forty-one offline, source-derived controls exercise both the direct native metric
+and its public integration. Positive calls, required-value mutations and wrong
+functions behave as expected across all ten categories. Discriminating controls
+expose important limitations: when other required parameters are declared,
+optional reference arguments can be omitted or wrong without penalty; extra
+arguments are accepted; and reversing independent parallel calls changes success
+to failure. Natural concrete nested values can also fail while retaining nested
+reference-alternative lists passes.
+
+Source inspection of the pinned official candidate checker shows different
+optional/extra-argument rules and unordered parallel matching. We have not run
+that upstream checker or established complete runtime equivalence. Passing the
+native controls establishes observed behaviour, not compatibility with the full
+BFCL protocol. These discrepancies block accepting broad BFCL results until
+the scoring protocol is resolved. No instruction-following score is used as a
+proxy for tool-call correctness.
+
+\section{Comparison Preparation and Retained Results}
+\label{sec:comparison}
+Five pinned human references each contain 541 original-source keys. Their
+machine-release intersections contain 524 Danish, 524 Estonian, 521 Greek,
+478 Catalan and 524 Spanish examples. Structural argument screens identify
+prospective cohorts, not final semantically approved comparisons.
+
+Conservative Danish matching with identical complete checker-ID lists and typed arguments retains 298 provisional candidates, without projecting away any language gate. An outcome-blind, assistant-only inspection of the first twelve in original source order illustrates why reference identity is insufficient: one substitutes a different Wikipedia subject and another leaves instruction scope uncertain. This is neither a population defect estimate nor independent human validation, and no primary cohort is approved from these cases.
+
+Content-based reconciliation resolves the Danish physical-split ambiguity:
+both retained human-run input caches match the pinned training split on all
+11 keys that distinguish train from test. All four Danish Luna/Qwen runs have
+complete unambiguous source--input--output joins: 541 human-reference inputs
+and 524 machine-release inputs per model, with nonempty outputs and references.
+The joins use exact prompt/reference content, allowing only documented native
+newline normalization and removal of null-padded kwargs fields. Cache indices
+are checked as row ordinals, not assumed to be source IDs.
+
+The retained runs support provenance-aware reuse, not a paired translation-effect
+estimate. Their full-variant scores have different example sets and are not
+primary results under the new frozen-input protocol. Model aliases are mutable;
+source-content identity does not establish immutable model revisions or
+compatible historical inference settings.
+
+Comparison rules must be frozen before examining model outcomes. They will
+specify common source examples and ordering, compatible instructions and
+arguments, treatment of localization and requested response languages, and
+both variants' union of input exclusions. Malformed Danish human key 2392 is
+ineligible for future paired scoring. Only compatible retained outputs may be
+rescored; no model failures will be silently discarded. Paired uncertainty
+must resample shared source examples, not native bootstrap iterations as if
+they were independent generation experiments.
 
 \section{Limitations and Ethical Considerations}
 \label{sec:limitations}
+Released coverage is not equivalent validation across 305 language communities.
+Structural audits, executable checkers and source alignment do not establish
+semantic preservation, naturalness or equivalent difficulty. Casing, word and
+sentence segmentation, code-point counts, regex interpretation and textual-format
+conventions can confound scores. Released MultiIFEval constraints do not verify
+response language. English tool metadata makes MultiBFCL a mixed-language task;
+unchanged references need not remain semantically valid after question translation.
 
-The broad language coverage comes from automated translation, not equivalent
-native-speaker validation in 305 languages. Wikipedia context may not match a
-prompt's subject, and translated constraints (e.g., word counts or keywords)
-may change difficulty or even become impossible. Availability of a language
-configuration does not establish evaluation validity for that language.
-The released MultiBFCL prompts lack a documented human-quality study and a
-fixed upstream source revision; EuroEval support alone is not a reported model
-evaluation. Leaving tool metadata in English may confound multilingual tool-use
-scores. The proposed MultiIFEval demonstration covers only a few European
-languages and small non-reasoning models; its findings cannot be generalised
-to all language communities or model families. The released MultiIFEval and MultiBFCL datasets carry CC BY-NC-SA 4.0 and
-CC BY-NC 4.0 licences respectively; the upstream BFCL data rights should be
-reviewed separately.
+No broad Luna results, completed paired human-reference effects or validated
+end-to-end inference transport are established here. Existing Danish full-variant
+runs have narrower descriptive scope. Permitted proxy automation, actual model
+settings, throughput and safe compatible retry policies must be confirmed before
+broad runs. Historical translation deployments and conditioning contexts are
+incompletely documented.
+
+MultiIFEval and MultiBFCL declare CC BY-NC-SA 4.0 and CC BY-NC 4.0 respectively.
+These declarations do not resolve underlying-source rights, context attribution
+or redistribution compatibility. Human references retain their own licences.
+Repository code licensing does not relicense data or model responses. Reviewer
+access to permitted anonymous artifacts remains to be arranged. Substantive AI
+assistance was used in code, research analysis and drafting; authors must verify
+all claims, citations and final artifacts before approving submission.
 
 \section{Conclusion}
-\label{sec:conclusion}
+MultiIFEval and MultiBFCL provide distinct multilingual instruction-following and
+tool-calling resources. Frozen inventories and offline audits establish their
+released structure and expose bounded checker/provenance limitations. Exact
+Danish content joins enable cautious reuse of retained outputs. These deliverables
+support reproducible evaluation preparation without equating translation,
+registration or successful loading with semantic validation or model performance.
 
-MultiIFEval and MultiBFCL target different components of multilingual agent
-behaviour: following verifiable instructions and selecting tool calls. The
-two public resources each list 305 language configurations. A combined paper
-will be ready only after the BFCL source is pinned, the translated constraints
-and tool calls are validated, and separate limited evaluations are reported.
-
-% Add authors, affiliations and acknowledgements only in the camera-ready version.
 \bibliography{custom}
 
 \appendix
-\section{Evaluation Configuration}
+\section{Frozen Inputs and Reproducibility}
 \label{sec:appendix}
-The companion local configuration demonstrates how to select a released
-language subset and invoke EuroEval without registering a dataset upstream.
-Replace this appendix with additional error examples or validation details
-if they are available by submission.
+The audited MultiIFEval revision is
+\texttt{\small 1c1bc2ba1b2f300711e8922908e115da503d7043}; the MultiBFCL revision is
+\texttt{\small 5c29d74c60f61849a687b0e51586587b53788b3c}. The original IFEval source is
+\texttt{\small 966cd89545d6b6acfd7638bc708b98261ca58e84}. The matching BFCL candidate is
+\texttt{\small 6ea57973c7a6097fd7c5915698c54c17c5b1b6c8}, not a proven historical checkout.
+
+Frozen IFEval manifests retain input checksums, ordered source keys,
+per-configuration released/excluded/eligible/exported denominators and the
+versioned exception policy. Its native configurations use explicit references and
+separate input-specific cache identities; raw exports, normalized generation
+inputs and successful unique outputs must remain distinguishable. The BFCL
+preflight separately retains CSV/source checksums and preservation findings,
+not validated generation-path cache identities. Comparison
+ID maps and provenance joins must be retained separately from full-release
+results. Credentials, whole model caches and unreviewed third-party text are
+not part of a public reproducibility package.
 
 \end{document}

@@ -4,8 +4,9 @@ The draft now treats **MultiIFEval and MultiBFCL as separate multilingual agenti
 evaluation datasets** in one paper, not as a single newly named dataset. MultiIFEval
 and MultiBFCL are both released, each with 305 language configurations and
 separate licences. The shared code repository keeps the two Python packages
-distinct; see the [migration record](MIGRATION.md). Neither dataset yet has
-reportable model evaluations in this draft.
+distinct; see the [migration record](MIGRATION.md). The draft now reports pinned
+release inventories and offline audits. Broad Luna results and semantically
+validated paired human-reference comparisons remain outstanding.
 
 The [official call](https://eventsignup.ku.dk/nodalida-27/call-for-papers)
 requires ACL style files; `acl_latex.tex` uses `acl.sty` in `review` mode.
@@ -18,7 +19,10 @@ ethical considerations sections excluded). A four-page short or demonstration pa
 would require further cuts. Appendices are optional and reviewers need not read them.
 Check the current call again before submitting; the direct-submission deadline is
 **18 January 2027**, ARR commitment **22 February 2027**, and camera-ready
-**5 April 2027**. Submit via OpenReview when the link becomes available.
+**5 April 2027**. The direct submission system is
+<https://openreview.net/group?id=NoDaLiDa/2027/Conference>. Its current invitation
+closes at **19 January 2027, 11:59 UTC**, consistent with 18 January AoE.
+Submission still requires author/coauthor approval.
 
 Keep the review PDF anonymous: do not restore the author block, identify the team in
 acknowledgements, or link directly to the released Hub repository, whose commit
@@ -29,8 +33,36 @@ MultiIFEval is at
 <https://huggingface.co/datasets/danish-foundation-models/multi-ifeval>
 (CC BY-NC-SA 4.0), and MultiBFCL is at
 <https://huggingface.co/datasets/syvai/multi-bfcl> (CC BY-NC 4.0).
-Each card lists 305 language configurations. Pin both Hub revisions and check
-per-language counts before making more precise claims.
+Pinned audits cover all 305 configurations of each release. MultiIFEval contains
+158,668 rows and 242,855 instruction occurrences; MultiBFCL contains 762,805 rows,
+2,501 per configuration. These counts do not establish semantic validation.
+The exception-only IFEval policy leaves 158,612 rows and 242,765 checks. The
+source/input/output joins of the four retained Danish runs are complete; the
+human caches match the pinned training split, not its 11 differing test rows.
+Their full-variant scores are not paired translation-effect estimates.
+
+Offline native input preflights now cover all 305 configurations of each resource:
+158,612 eligible IFEval rows and 762,805 BFCL rows. These establish local loading
+and reference/content preservation, not generation, transport or semantic validity.
+Persistent exports and preflight manifests are under
+`~/.local/share/multilingual-agent-evals/paper-preparation/native-{ifeval,bfcl}-v1-2026-12-22/`.
+The BFCL registration census confirms 31 derived plus 273 direct translated
+registrations; English release inputs are configured explicitly, not substituted
+with original English BFCL.
+
+The audit maps all 25 released IFEval checker contracts. It finds 1,613
+casing-constrained prompts without cased characters across 65 configurations,
+which does not establish that their possible responses are uncased or invalid.
+Native instruction accuracy does not certify response-language correctness.
+The outcome-blind Danish comparability pilot has 298 full-reference-identical
+candidates; the twelve-case pilot includes a changed Wikipedia subject and an
+uncertain scope difference. All 298 keys now have provisional assistant triage
+assignments, with reader count/label inconsistencies recorded and assignment
+coverage checked. Neither label coverage nor the pilot is independent human
+validation or approval of a primary cohort.
+Six further public Turkish/reviewed-MT sources have pinned snapshots and
+provisional key intersections in `reference-alignment/supplementary-v1/`; these
+provenance classes must not be collapsed into fully human translation.
 
 ## Frozen IFEval evaluation
 
@@ -68,9 +100,10 @@ change. Native `debug=True` retains output caches and source-key/reference metad
 without it EuroEval deletes output caches. The runner constructs and calls native
 EuroEval inside the run directory: `*-model-outputs.json` and
 `euroeval_benchmark_results.jsonl` are written there, **not** in `--cache-dir`.
-`run-manifest.json` records these locations. All relative input, audit, project,
-cache and run paths resolve against the launching directory before changing CWD.
-Retain the input CSVs and their manifest alongside the run evidence.
+`run-manifest.json` records these locations and binds a copied
+`input-manifest.json` by checksum inside the run directory. All relative input,
+audit, project, cache and run paths resolve against the launching directory before
+changing CWD. Retain the input CSVs alongside the run evidence.
 
 `--max-examples` creates a distinct, nonpublishable smoke input and requests a
 64-token cap unless overridden. `--max-generated-tokens` specifies a requested
@@ -92,6 +125,12 @@ not validate transport, tokenizer behaviour or multilingual semantic correctness
 A dummy zero score is not scoring proof.
 
 ## MultiBFCL local evaluation
+
+**Model runs remain blocked:** offline controls expose material native scorer
+differences from the inspected official candidate checker. Resolve and version
+the protocol before accepting scores. The current CLI supports only
+`da`, `de`, `en` and `fr`; the all-305 input preflight used explicit native
+configurations and does not establish an integrated broad runner.
 
 `run_multibfcl.py` selects a public `syvai/multi-bfcl` language subset and
 locally converts its JSON-encoded conversation, functions, and possible answers
@@ -123,21 +162,31 @@ A one-example smoke run does not establish the model's BFCL accuracy.
 
 ## Before submission
 
-- Run the small MultiIFEval evaluation and add **actual** scores, sample counts,
-  scorer errors, and inspected failures. A one-example M5 smoke test is not a result.
-- For MultiBFCL, pin the upstream BFCL commit and subset inventory, check
-  translation quality and data rights, and run a separate limited evaluation
-  with EuroEval's tool-calling task. Its 31 translated registrations plus
-  English BFCL-v2 cover 32 EuroEval languages; derived mini datasets may be
-  private, so use the local public-Hub config or document access.
-  Do not claim model scores before they exist.
-- Verify the released config inventory and per-language missing examples against a
-  pinned Hub revision. State that 305 configs do not imply 305 validated translations.
-- If using the manual Danish translation, document availability, alignment and
-  validation protocol; otherwise omit the human-validation claim entirely.
-- Replace the review manuscript's access-link note with an anonymous working
-  resource link. The draft is not yet ready to submit without results and this link.
-- Inspect the PDF for page limit, citation resolution, anonymity and layout. A TeX
-  toolchain is not installed in this checkout, so PDF compilation is still pending.
-- Check the current ACL style-file release before final submission. Only replace the
-  bundled `acl.sty` if the NoDaLiDa organisers require a newer revision.
+- Complete checker/language applicability and task-compatibility decisions;
+  literal warnings and matching source IDs are not semantic validation. Preserve
+  release snapshots and disclose any versioned input exclusions.
+- Resolve the documented native BFCL scorer differences before accepting model
+  results: 41 offline controls expose optional/extra-argument, nested-value and
+  parallel-order limitations. Built-in English BFCL is not English MultiBFCL;
+  registration coverage does not establish full-release coverage.
+- Confirm permitted automation, model identity/settings, transport, throughput,
+  successful unique-ID coverage and safe retries before broad Luna runs. No new
+  multilingual Qwen sweep is planned. Reuse verified compatible responses only.
+- Freeze eligible human-reference pairs before outcome analysis. Report original
+  sizes, overlap, exclusions and paired source-example uncertainty separately
+  from full-variant scores; do not silently discard model failures.
+- Resolve underlying-source redistribution/attribution and reviewer-accessible
+  anonymous artifacts. The separate dataset licences do not clear every source.
+- Recompile and inspect the final PDF for page limit, citation resolution,
+  anonymity and layout. The current six-page draft was compiled with verified
+  user-local Tectonic 0.17.0 and visually inspected. Citations resolve, with no
+  BibTeX warnings or overfull boxes; underfull boxes and a bundled `lineno.sty`
+  encoding warning remain. Dependencies are unchanged; research PDFs stay ignored.
+- Do not interpret historical native intervals as ordinary source-bootstrap
+  uncertainty: the installed aggregate uses `1.96 * SD / sqrt(B)` across
+  iteration scores. Preserve the original point summaries and interval metadata;
+  recompute source-example uncertainty under the frozen comparison rules. The
+  inspected upstream checkout already omits the extra division, but no dependency
+  upgrade was applied during this audit.
+- Recheck current NoDaLiDa requirements and obtain author/coauthor approval.
+  Only replace the bundled ACL style if the organisers require it.
