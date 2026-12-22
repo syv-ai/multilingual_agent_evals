@@ -115,6 +115,8 @@ site/
 data/ifeval-*.jsonl
 data/bfcl-*.jsonl
 data/evaluations/
+.euroeval_cache/
+euroeval_benchmark_results.jsonl
 
 # LaTeX
 **/*.aux
