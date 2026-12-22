@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from contextlib import chdir
 from pathlib import Path
 
 from euroeval import Benchmarker
@@ -18,6 +19,9 @@ def main() -> None:
     parser.add_argument("--project-root", type=Path, default=PROJECT_ROOT)
     parser.add_argument(
         "--cache-dir", type=Path, default=Path(".euroeval_cache/ifeval-native-v1")
+    )
+    parser.add_argument(
+        "--run-dir", type=Path, help="Fresh persistent directory for native evidence"
     )
     parser.add_argument("--num-iterations", type=int, default=10)
     parser.add_argument("--api-base", help="OpenAI-compatible inference API base URL")
@@ -36,6 +40,14 @@ def main() -> None:
         parser.error("--num-iterations must be positive")
     if not args.export_only and not args.model:
         parser.error("--model is required unless --export-only is used")
+    if not args.export_only and args.run_dir is None:
+        parser.error("--run-dir is required for inference; use a fresh directory")
+    for name in ("audit_dir", "project_root", "input_dir", "cache_dir", "run_dir"):
+        path = getattr(args, name)
+        if path is not None:
+            setattr(args, name, path.resolve())
+    if not args.export_only and args.run_dir.exists():
+        parser.error("--run-dir must not exist; choose a fresh directory")
     if args.max_examples is not None and args.max_examples < 1:
         parser.error("--max-examples must be positive")
     if args.max_generated_tokens is not None and args.max_generated_tokens < 1:
@@ -79,19 +91,42 @@ def main() -> None:
             else None
         ),
     )
-    Benchmarker(
-        dataset=datasets,
-        language=selected,
-        few_shot=False,
-        evaluate_test_split=True,
-        num_iterations=args.num_iterations,
-        raise_errors=True,
-        api_base=args.api_base,
-        generative_type=GenerativeType[args.generative_type.upper()]
-        if args.generative_type
-        else None,
-        cache_dir=str(args.cache_dir),
-    ).benchmark(model=args.model)
+    args.run_dir.mkdir(parents=True)
+    (args.run_dir / "run-manifest.json").write_text(
+        json.dumps(
+            {
+                "run_dir": str(args.run_dir),
+                "input_manifest": str(args.input_dir / "manifest.json"),
+                "cache_dir": str(args.cache_dir),
+                "native_model_outputs": str(args.run_dir / "*-model-outputs.json"),
+                "native_results": str(
+                    args.run_dir / "euroeval_benchmark_results.jsonl"
+                ),
+                "datasets": [dataset.name for dataset in datasets],
+                "models": args.model,
+                "num_iterations": args.num_iterations,
+                "generative_type": args.generative_type,
+                "debug": True,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    with chdir(args.run_dir):
+        Benchmarker(
+            dataset=datasets,
+            language=selected,
+            few_shot=False,
+            evaluate_test_split=True,
+            num_iterations=args.num_iterations,
+            raise_errors=True,
+            api_base=args.api_base,
+            generative_type=GenerativeType[args.generative_type.upper()]
+            if args.generative_type
+            else None,
+            cache_dir=str(args.cache_dir),
+            debug=True,
+        ).benchmark(model=args.model)
 
 
 if __name__ == "__main__":

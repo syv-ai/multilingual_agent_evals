@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pyarrow.parquet as pq
+from datasets import DatasetDict
 from euroeval import DatasetConfig
 from euroeval.languages import Language
 from euroeval.tasks import INSTRUCTION_FOLLOWING
@@ -59,6 +60,8 @@ def export_inputs(
     for language in languages:
         rows = []
         keys_seen: set[str] = set()
+        source_instructions = 0
+        excluded_instructions = 0
         for entry in by_language[language]:
             path = project_root / entry["path"]
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -76,7 +79,9 @@ def export_inputs(
                     raise ValueError(
                         f"instruction/kwargs cardinality mismatch for {key}"
                     )
+                source_instructions += len(ids)
                 if key in exclusions.get(language, set()):
+                    excluded_instructions += len(ids)
                     continue
                 sparse = [
                     {k: v for k, v in kw.items() if v is not None} for kw in kwargs
@@ -107,6 +112,13 @@ def export_inputs(
             "excluded_rows": len(keys_seen & exclusions.get(language, set())),
             "eligible_rows": eligible_rows,
             "rows": len(rows),
+            "source_instructions": source_instructions,
+            "excluded_instructions": excluded_instructions,
+            "eligible_instructions": source_instructions - excluded_instructions,
+            "exported_instructions": sum(
+                len(json.loads(row["target_text"])["instruction_id_list"])
+                for row in rows
+            ),
             "source_keys": [r["source_key"] for r in rows],
             "source_snapshots": by_language[language],
         }
@@ -170,9 +182,51 @@ def configs(
                 test_split="test",
                 bootstrap_samples=True,
                 unofficial=True,
-                input_column="text",
-                target_column="target_text",
+                preprocessing_func=preprocess_references,
                 max_generated_tokens=max_generated_tokens,
             )
         )
     return result
+
+
+def preprocess_references(dataset: DatasetDict) -> DatasetDict:
+    """Decode references on retrieval, preserving sparse kwargs after Arrow maps.
+
+    Returns:
+        Splits with unchanged prompts and retrieval-time reference decoding.
+    """
+    return DatasetDict(
+        {
+            name: split.with_transform(_reference_batch)
+            for name, split in dataset.items()
+        }
+    )
+
+
+def _reference_batch(batch: dict[str, list[object]]) -> dict[str, list[object]]:
+    """Decode JSON or clean Arrow-materialised references without padding kwargs.
+
+    Returns:
+        The batch with dictionary references and absent optional kwargs removed.
+
+    Raises:
+        ValueError:
+            If a reference is not an object containing a kwargs list.
+    """
+    if "target_text" not in batch:
+        return batch
+    references: list[object] = []
+    for value in batch["target_text"]:
+        ref = json.loads(value) if isinstance(value, str) else value
+        if not isinstance(ref, dict) or not isinstance(ref.get("kwargs"), list):
+            raise ValueError("reference must contain a kwargs list")
+        references.append(
+            {
+                **ref,
+                "kwargs": [
+                    {key: value for key, value in kw.items() if value is not None}
+                    for kw in ref["kwargs"]
+                ],
+            }
+        )
+    return {**batch, "target_text": references}
