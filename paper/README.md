@@ -32,43 +32,48 @@ MultiIFEval is at
 Each card lists 305 language configurations. Pin both Hub revisions and check
 per-language counts before making more precise claims.
 
-## Small evaluation (not yet run)
+## Frozen IFEval evaluation
 
-The companion `run_euroeval.py` exports hash-verified frozen MultiIFEval Parquet
-snapshots to local CSV and creates native EuroEval `DatasetConfig` objects for
-selected released languages. It uses EuroEval's existing instruction-following task,
-with no adapters or package changes. Exclusions remove whole examples; output manifests
-record hashes and actual denominators. Inputs are zero-shot and test-only. EuroEval
-normalises newlines during prompt construction, so CSV prompt text is preserved but
-exact generation-input bytes are not claimed.
+`run_euroeval.py` uses native EuroEval with hash-verified local snapshots, explicit
+JSON references and predeclared whole-example exclusions. It neither downloads
+the release nor changes EuroEval. Supply `frozen-file-manifest.json`,
+`evaluation-exclusions-v1.json` and their referenced Parquet files from the audit
+bundle; these ignored research artifacts are not included in the code checkout.
+Use `--audit-dir` and `--project-root` when the inputs are elsewhere.
 
-Before running: check available GPU memory, disk space for model weights and cache,
-and the inference runtime. EuroEval's
-[custom-dataset guide](https://euroeval.com/python-package#benchmarking-custom-datasets)
-describes local configs. On this M5, the PyPI `euroeval[generative]` extra currently
-tries to build an old CUDA-only vLLM and fails. Use a EuroEval source checkout with
-its pinned macOS `vllm-metal` dependencies installed; **do not edit EuroEval**.
-For example, from this repository, with an already-synced EuroEval checkout:
+Export Danish inputs without model inference:
 
 ```bash
-VLLM_METAL_MEMORY_FRACTION=0.18 uv run --project /path/to/EuroEval \
-  --no-sync --python 3.12 paper/run_euroeval.py \
-  --model Qwen/Qwen2.5-1.5B-Instruct
+uv run --python 3.12 --locked paper/run_euroeval.py \
+  --export-only --language da
 ```
 
-The `0.18` budget was necessary with the memory pressure on this particular laptop;
-adjust it to available Metal memory, not total RAM. This full evaluation has not run.
+For an authorised inference server, explicitly choose the model and language:
 
-Defaults: Danish and English, one iteration, zero-shot. Native EuroEval bootstrap
-sampling is enabled to preserve the target-label schema when its cache is empty. It
-samples with replacement and does not guarantee unique-example coverage. Each
-`target_text` contains the reference JSON (`instruction_id_list` and sparse `kwargs`);
-there is no zero-reference scoring shortcut. Export inputs without inference using
-`--export-only`; `--max-examples` produces a distinct, nonpublishable smoke input.
-Model evaluation requires inference and is outside this preparation task. Do not
-interpret a dummy-model result as validation of reference scoring. Record model IDs,
-revisions, inference settings, dataset revision and per-language denominators in
-any eventual report.
+```bash
+uv run --python 3.12 --locked paper/run_euroeval.py \
+  --model MODEL_ID --api-base http://127.0.0.1:18080/v1 \
+  --generative-type reasoning --language da \
+  --cache-dir data/evaluations/RUN/native-cache
+```
+
+Defaults are Danish and English, zero-shot, test-only and ten native bootstrap
+iterations. Sampling is with replacement; iterations are not independent model
+generation reruns and do not guarantee full unique-example coverage. Verify
+successful source IDs, outputs, references and failures before reporting results.
+Use a fresh per-run cache when model identity or inference settings change.
+
+`--max-examples` creates a distinct, nonpublishable smoke input and requests a
+64-token cap unless overridden. `--max-generated-tokens` specifies a requested
+limit, not proof that the server enforced it. `--num-iterations` controls native
+resampling. The export manifest records input checksums, exclusions, source-key
+order and actual denominators; CSVs and model caches must not be committed.
+
+Exports retain raw prompt text. Native EuroEval subsequently collapses repeated
+newlines and strips outer whitespace; disclose that transformation. An offline
+regression verifies native CSV/reference scoring against a hand-calculated 2/3,
+without inference. It does not validate generation transport, tokenizer behavior
+or multilingual semantic correctness. A dummy zero score is not scoring proof.
 
 ## MultiBFCL local evaluation
 
@@ -83,10 +88,9 @@ uv run --python 3.12 --locked paper/run_multibfcl.py \
   --model dummy --language da --max-examples 1
 ```
 
-For a real small non-reasoning model on this M5, use a synced EuroEval source
-checkout with Metal support as in the MultiIFEval example, replacing the script
-path and omitting `--max-examples` to score a full language subset. The two
-tasks use different metrics; report them separately. EuroEval's current
+Use an inference backend compatible with the platform and omit `--max-examples`
+to score a full language subset. API inference does not require local model
+weights. The two tasks use different metrics; report them separately. EuroEval's current
 text-to-text implementation requires the bootstrap path when there are no
 cached outputs; consequently a full MultiBFCL run samples with replacement
 and may not evaluate every distinct public row. Record the dataset revision,

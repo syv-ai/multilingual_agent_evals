@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from datasets import Dataset
+import pyarrow.parquet as pq
 from euroeval import DatasetConfig
 from euroeval.languages import Language
 from euroeval.tasks import INSTRUCTION_FOLLOWING
@@ -24,7 +24,17 @@ def export_inputs(
     exclusions_path: Path | None = None,
     limit: int | None = None,
 ) -> dict[str, object]:
-    """Verify, filter and export frozen rows as EuroEval local CSV inputs."""
+    """Verify and export released rows without repairing their constraints.
+
+    Returns:
+        Input checksums, exclusions, ordered source keys and CSV denominators.
+
+    Raises:
+        ValueError:
+            If the selection, hashes, keys or reference cardinality are invalid.
+    """
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be positive")
     entries = json.loads((audit_dir / "frozen-file-manifest.json").read_text())
     exclusion_doc = json.loads(
         (exclusions_path or audit_dir / "evaluation-exclusions-v1.json").read_text()
@@ -54,7 +64,7 @@ def export_inputs(
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             if digest != entry["sha256"]:
                 raise ValueError(f"snapshot hash mismatch: {path}")
-            for row in Dataset.from_parquet(str(path)):
+            for row in pq.read_table(path).to_pylist():
                 key = str(row.get("key", ""))
                 if not key:
                     raise ValueError("snapshot row lacks key")
@@ -62,7 +72,7 @@ def export_inputs(
                     raise ValueError(f"duplicate source key {key!r}")
                 keys_seen.add(key)
                 ids, kwargs = row["instruction_id_list"], row["kwargs"]
-                if len(ids) != len(kwargs):
+                if not ids or len(ids) != len(kwargs):
                     raise ValueError(
                         f"instruction/kwargs cardinality mismatch for {key}"
                     )
@@ -80,6 +90,7 @@ def export_inputs(
         unknown = exclusions.get(language, set()) - keys_seen
         if unknown:
             raise ValueError(f"unknown exclusions for {language}: {sorted(unknown)}")
+        eligible_rows = len(rows)
         if limit is not None:
             rows = rows[:limit]
         dest = output_dir / f"multi-ifeval-frozen-{language}.csv"
@@ -94,13 +105,27 @@ def export_inputs(
             "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
             "source_rows": len(keys_seen),
             "excluded_rows": len(keys_seen & exclusions.get(language, set())),
+            "eligible_rows": eligible_rows,
             "rows": len(rows),
             "source_keys": [r["source_key"] for r in rows],
+            "source_snapshots": by_language[language],
         }
     manifest: dict[str, object] = {
         "resource": RESOURCE,
         "revision": REVISION,
         "exclusions": exclusion_doc["version"],
+        "snapshot_manifest_sha256": hashlib.sha256(
+            (audit_dir / "frozen-file-manifest.json").read_bytes()
+        ).hexdigest(),
+        "exclusion_manifest_sha256": hashlib.sha256(
+            (
+                exclusions_path or audit_dir / "evaluation-exclusions-v1.json"
+            ).read_bytes()
+        ).hexdigest(),
+        "export_limit": limit,
+        "native_prompt_normalisation": (
+            "Repeated newlines collapse; outer whitespace strips."
+        ),
         "languages": lang_manifest,
     }
     (output_dir / "manifest.json").write_text(
@@ -116,25 +141,38 @@ def configs(
     smoke: bool = False,
     max_generated_tokens: int | None = None,
 ) -> list[DatasetConfig]:
-    """Build native EuroEval configs for exported CSV files."""
-    return [
-        DatasetConfig(
-            name=(
-                f"multi-ifeval-{code}-{hashlib.sha256((output_dir / f'multi-ifeval-frozen-{code}.csv').read_bytes()).hexdigest()[:12]}"
-                f"{'-smoke' if smoke else ''}-tokens-{max_generated_tokens or 'default'}"
-            ),
-            pretty_name=f"MultiIFEval frozen {code}",
-            source={"test": str(output_dir / f"multi-ifeval-frozen-{code}.csv")},
-            task=INSTRUCTION_FOLLOWING,
-            languages=[language_objects[code]],
-            train_split=None,
-            val_split=None,
-            test_split="test",
-            bootstrap_samples=True,
-            unofficial=True,
-            input_column="text",
-            target_column="target_text",
-            max_generated_tokens=max_generated_tokens,
+    """Build raw-text native configs with input-specific cache identities.
+
+    Returns:
+        Test-only configs using native bootstrap sampling with replacement.
+    """
+    result = []
+    for code in languages:
+        source = output_dir / f"multi-ifeval-frozen-{code}.csv"
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+        suffix = "-smoke" if smoke else ""
+        token_limit = max_generated_tokens or "default"
+        result.append(
+            DatasetConfig(
+                name=(
+                    f"multi-ifeval-native-v1-{code}-{digest}{suffix}"
+                    f"-tokens-{token_limit}"
+                ),
+                pretty_name=f"MultiIFEval frozen {code}",
+                source={"test": str(source.resolve())},
+                task=INSTRUCTION_FOLLOWING,
+                languages=[language_objects[code]],
+                prompt_prefix="",
+                prompt_template="{text}",
+                instruction_prompt="{text}",
+                train_split=None,
+                val_split=None,
+                test_split="test",
+                bootstrap_samples=True,
+                unofficial=True,
+                input_column="text",
+                target_column="target_text",
+                max_generated_tokens=max_generated_tokens,
+            )
         )
-        for code in languages
-    ]
+    return result
