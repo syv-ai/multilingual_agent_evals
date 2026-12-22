@@ -54,6 +54,7 @@ For an authorised inference server, explicitly choose the model and language:
 uv run --python 3.12 --locked paper/run_euroeval.py \
   --model MODEL_ID --api-base http://127.0.0.1:18080/v1 \
   --generative-type reasoning --language da \
+  --run-dir data/evaluations/RUN/evidence \
   --cache-dir data/evaluations/RUN/native-cache
 ```
 
@@ -61,19 +62,34 @@ Defaults are Danish and English, zero-shot, test-only and ten native bootstrap
 iterations. Sampling is with replacement; iterations are not independent model
 generation reruns and do not guarantee full unique-example coverage. Verify
 successful source IDs, outputs, references and failures before reporting results.
-Use a fresh per-run cache when model identity or inference settings change.
+Inference requires a new, persistent `--run-dir` (an existing directory is
+rejected). Use fresh run and cache directories when model identity or settings
+change. Native `debug=True` retains output caches and source-key/reference metadata;
+without it EuroEval deletes output caches. The runner constructs and calls native
+EuroEval inside the run directory: `*-model-outputs.json` and
+`euroeval_benchmark_results.jsonl` are written there, **not** in `--cache-dir`.
+`run-manifest.json` records these locations. All relative input, audit, project,
+cache and run paths resolve against the launching directory before changing CWD.
+Retain the input CSVs and their manifest alongside the run evidence.
 
 `--max-examples` creates a distinct, nonpublishable smoke input and requests a
 64-token cap unless overridden. `--max-generated-tokens` specifies a requested
 limit, not proof that the server enforced it. `--num-iterations` controls native
 resampling. The export manifest records input checksums, exclusions, source-key
-order and actual denominators; CSVs and model caches must not be committed.
+order and per-language source, excluded, eligible and exported instruction/check
+counts, including after smoke truncation (`source_instructions`,
+`excluded_instructions`, `eligible_instructions`, `exported_instructions`). These
+are input denominators, not successful-generation or bootstrap counts. CSVs,
+run evidence and model caches must not be committed.
 
 Exports retain raw prompt text. Native EuroEval subsequently collapses repeated
 newlines and strips outer whitespace; disclose that transformation. An offline
-regression verifies native CSV/reference scoring against a hand-calculated 2/3,
-without inference. It does not validate generation transport, tokenizer behavior
-or multilingual semantic correctness. A dummy zero score is not scoring proof.
+regression verifies retrieval-time JSON decoding, sparse kwargs after dataset
+selects/maps and real native CSV/reference scoring against a hand-calculated 2/3,
+without inference or test-only reference decoding. Generation orchestration and
+evidence retention are configured but not exercised by this regression; it does
+not validate transport, tokenizer behaviour or multilingual semantic correctness.
+A dummy zero score is not scoring proof.
 
 ## MultiBFCL local evaluation
 

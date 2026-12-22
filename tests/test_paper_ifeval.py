@@ -153,7 +153,9 @@ def test_export_preserves_sparse_references_order_and_exclusions(
     dataset = config.preprocessing_func(loaded)["test"]
     assert [str(key) for key in dataset["source_key"]] == ["1", "3"]
     assert dataset["text"] == ["first\nline", "End with Audit"]
-    references = [json.loads(value) for value in dataset["target_text"]]
+    assert isinstance(dataset[0]["target_text"], dict)
+    dataset = dataset.select([0, 1]).map(lambda row: dict(row))
+    references = list(dataset["target_text"])
     assert references == [
         {
             "instruction_id_list": ["change_case:capital", "punctuation:no_comma"],
@@ -184,6 +186,32 @@ def test_export_preserves_sparse_references_order_and_exclusions(
     )
     assert direct == pytest.approx(2 / 3)
     assert integrated["instruction_accuracy"] == pytest.approx(2 / 3)
+
+
+def test_export_counts_instruction_denominators_after_smoke_truncation(
+    frozen_inputs: tuple[Path, Path, Path],
+) -> None:
+    """Count checks in source, excluded, eligible and smoke-exported rows."""
+    from paper.ifeval_euroeval import export_inputs
+
+    audit, root, output = frozen_inputs
+    manifest = export_inputs(audit, root, output, ["en"], limit=1)
+    languages = manifest["languages"]
+    assert isinstance(languages, dict)
+    counts = languages["en"]
+    assert (
+        counts["source_rows"],
+        counts["excluded_rows"],
+        counts["eligible_rows"],
+        counts["rows"],
+    ) == (3, 1, 2, 1)
+    assert (
+        counts["source_instructions"],
+        counts["excluded_instructions"],
+        counts["eligible_instructions"],
+        counts["exported_instructions"],
+    ) == (4, 1, 3, 2)
+    assert counts["source_keys"] == ["1"]
 
 
 @pytest.mark.parametrize(
