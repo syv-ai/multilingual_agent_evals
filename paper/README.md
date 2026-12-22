@@ -34,11 +34,13 @@ per-language counts before making more precise claims.
 
 ## Small evaluation (not yet run)
 
-The companion `run_euroeval.py` creates **local** EuroEval `DatasetConfig` objects for
-selected public language subsets. It uses the existing instruction-following task;
-no upstream EuroEval registration or changes are needed. The Hub release is test-only,
-so the config disables training and validation splits and explicitly enables test
-split evaluation. EuroEval's default is *not* to evaluate the test split.
+The companion `run_euroeval.py` exports hash-verified frozen MultiIFEval Parquet
+snapshots to local CSV and creates native EuroEval `DatasetConfig` objects for
+selected released languages. It uses EuroEval's existing instruction-following task,
+with no adapters or package changes. Exclusions remove whole examples; output manifests
+record hashes and actual denominators. Inputs are zero-shot and test-only. EuroEval
+normalises newlines during prompt construction, so CSV prompt text is preserved but
+exact generation-input bytes are not claimed.
 
 Before running: check available GPU memory, disk space for model weights and cache,
 and the inference runtime. EuroEval's
@@ -57,42 +59,16 @@ VLLM_METAL_MEMORY_FRACTION=0.18 uv run --project /path/to/EuroEval \
 The `0.18` budget was necessary with the memory pressure on this particular laptop;
 adjust it to available Metal memory, not total RAM. This full evaluation has not run.
 
-Defaults: Danish and English, one iteration, zero-shot, no sample bootstrapping.
-The local config maps `prompt` to EuroEval's input `text` column while retaining
-instruction IDs and kwargs for scoring. It removes null padding from each kwargs
-dictionary at retrieval time: the Hub's Parquet schema fills absent arguments with
-nulls, whereas EuroEval's constraint checkers require only applicable arguments.
-A full Danish dummy-model EuroEval run passed on 3 October 2026 (524 prompts,
-EuroEval 18.1.0, 0% instruction accuracy as expected for meaningless responses).
-Reproduce this integration check without model weights using:
-
-```bash
-uv run --python 3.12 --locked paper/run_euroeval.py \
-  --model dummy --language da
-```
-
-That checks dataset loading, preprocessing and scoring, **not** real model inference.
-A separate one-example M5 smoke test also completed with EuroEval 18.2.0,
-`Qwen/Qwen2.5-0.5B-Instruct`, and the Metal backend:
-
-```bash
-VLLM_METAL_MEMORY_FRACTION=0.18 uv run --project /path/to/EuroEval \
-  --no-sync --python 3.12 paper/run_euroeval.py \
-  --model Qwen/Qwen2.5-0.5B-Instruct --language da --max-examples 1
-```
-
-This returned 0% instruction accuracy on **one** prompt; that is a plumbing test,
-not a reportable score. Without the reduced Metal budget, vLLM failed with GPU
-out-of-memory while allocating its default KV cache. CUDA is **not** required.
-The `--max-examples` option labels the dataset `-smoke` and caps generated tokens;
-leave it out for real evaluations. Add `--language de --language fr` to cover more
-European languages, and repeat `--model` for a second small non-reasoning model
-(e.g. `Qwen/Qwen2.5-3B-Instruct`). EuroEval writes its results JSONL in the
-current directory; generated results and model caches must not be committed
-without review. These are examples, not completed measurements. Note
-model IDs and revisions, inference settings, dataset revision and per-language sample
-counts in the final paper. Check whether every translated constraint can be scored
-reliably before reporting aggregate scores.
+Defaults: Danish and English, one iteration, zero-shot. Native EuroEval bootstrap
+sampling is enabled to preserve the target-label schema when its cache is empty. It
+samples with replacement and does not guarantee unique-example coverage. Each
+`target_text` contains the reference JSON (`instruction_id_list` and sparse `kwargs`);
+there is no zero-reference scoring shortcut. Export inputs without inference using
+`--export-only`; `--max-examples` produces a distinct, nonpublishable smoke input.
+Model evaluation requires inference and is outside this preparation task. Do not
+interpret a dummy-model result as validation of reference scoring. Record model IDs,
+revisions, inference settings, dataset revision and per-language denominators in
+any eventual report.
 
 ## MultiBFCL local evaluation
 
