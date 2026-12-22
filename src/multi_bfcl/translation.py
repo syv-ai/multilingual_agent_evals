@@ -34,20 +34,20 @@ def translate_example(
     """
     new_example = deepcopy(example)
 
-    prompt = dedent(f"""
+    prompt_template = dedent("""
         You are a professional translator from English to {language.name} (language
         code: {language.code!r}).
 
         Here is an example of some text written in {language.name}:
 
         <{language.code}-example>
-        {language_example.replace("\n", " ")}
+        {language_example}
         </{language.code}-example>
 
         Here is an instruction in English:
 
         <example>
-        {{instruction}}
+        {instruction}
         </example>
 
         You need to translate the instruction to {language.name}.
@@ -58,27 +58,22 @@ def translate_example(
         - `new_instruction` (str): The translated instruction.
     """).strip()
 
-    system_or_user_prompt = example.question[0][0]["content"]
-    generated_example = generate(
-        prompt=prompt.format(instruction=system_or_user_prompt),
-        model=model,
-        api_base=api_base,
-        temperature=0.0,
-        response_format=TranslationOutput,
-    )
-    new_example.question[0][0]["content"] = generated_example.new_instruction
-
-    # If the first message is a system message, then we also need to translate the user
-    # message
-    if example.question[0][0]["role"] == "system":
-        user_prompt = example.question[0][1]["content"]
+    message_indices = [0, 1] if example.question[0][0]["role"] == "system" else [0]
+    for message_index in message_indices:
+        prompt = prompt_template.format(
+            language=language,
+            language_example=language_example.replace("\n", " "),
+            instruction=example.question[0][message_index]["content"],
+        )
         generated_example = generate(
-            prompt=prompt.format(instruction=user_prompt),
+            prompt=prompt,
             model=model,
             api_base=api_base,
             temperature=0.0,
             response_format=TranslationOutput,
         )
-        new_example.question[0][1]["content"] = generated_example.new_instruction
+        new_example.question[0][message_index]["content"] = (
+            generated_example.new_instruction
+        )
 
     return new_example

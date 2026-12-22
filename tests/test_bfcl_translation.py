@@ -10,8 +10,9 @@ import litellm
 import pytest
 from click.testing import CliRunner
 
-from multi_bfcl.data_models import Example
+from multi_bfcl.data_models import Example, TranslationOutput
 from multi_bfcl.languages import Language
+from multi_bfcl.translation import translate_example
 
 SCRIPT_PATH = Path(__file__).parents[1] / "src" / "scripts" / "translate_bfcl.py"
 SPEC = importlib.util.spec_from_file_location("translate_bfcl", SCRIPT_PATH)
@@ -403,3 +404,43 @@ def test_concurrency_must_be_positive() -> None:
     result = CliRunner().invoke(translate_bfcl.main, ["--concurrency", "0"])
     assert result.exit_code != 0
     assert "0 is not in the range x>=1" in result.output
+
+
+@pytest.mark.parametrize("has_system", [False, True])
+def test_context_braces_are_preserved_while_translating_messages(
+    monkeypatch: pytest.MonkeyPatch, has_system: bool
+) -> None:
+    """Literal context braces do not become template fields in either message."""
+    messages = [{"role": "user", "content": "An English user message."}]
+    translations = ["En brugerbesked."]
+    if has_system:
+        messages.insert(0, {"role": "system", "content": "An English system message."})
+        translations.insert(0, "En systembesked.")
+    responses = iter(translations)
+    prompts: list[str] = []
+
+    def fake_completion(
+        *, messages: list[dict[str, str]], **_: object
+    ) -> litellm.ModelResponse:
+        prompts.append(messages[0]["content"])
+        content = TranslationOutput(new_instruction=next(responses)).model_dump_json()
+        return litellm.ModelResponse(
+            choices=[{"message": {"role": "assistant", "content": content}}]
+        )
+
+    monkeypatch.setattr(litellm, "completion", fake_completion)
+    source = Example(id="example-1", question=[messages], function=[], ground_truth=[])
+    original = source.model_copy(deep=True)
+    context = 'Brug felterne {"instruction": "{instruction}", "name": "{name}"}.'
+
+    translated = translate_example(
+        example=source,
+        language=Language(code="da", name="Danish"),
+        language_example=context,
+        model="offline",
+        api_base="https://example.invalid/v1",
+    )
+
+    assert [message["content"] for message in translated.question[0]] == translations
+    assert all(context in prompt for prompt in prompts)
+    assert source == original
