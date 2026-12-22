@@ -24,8 +24,9 @@ def translate_example(
             The model to use for translation.
 
     Returns:
-        The translated example.
+        A translated copy, without modifying the source example.
     """
+    example = example.model_copy(deep=True)
     new_instruction_id_list: list[str]
     new_kwargs: list[dict[str, str | int | float | bool | list[str] | None]]
 
