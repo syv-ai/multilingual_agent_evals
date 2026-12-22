@@ -40,7 +40,7 @@ def export_inputs(
         raise ValueError(f"unknown released languages: {sorted(missing)}")
     exclusions: dict[str, set[str]] = {}
     for item in exclusion_doc["excluded_examples"]:
-        exclusions.setdefault(item["language"], set()).add(str(item["key"]))
+        exclusions.setdefault(item["language"], set()).add(str(item["source_key"]))
     unknown_lang = set(exclusions) - set(by_language)
     if unknown_lang:
         raise ValueError(f"unknown exclusion languages: {sorted(unknown_lang)}")
