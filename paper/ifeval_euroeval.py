@@ -12,10 +12,8 @@ from euroeval.tasks import INSTRUCTION_FOLLOWING
 
 RESOURCE = "danish-foundation-models/multi-ifeval"
 REVISION = "1c1bc2ba1b2f300711e8922908e115da503d7043"
-AUDIT_DIR = Path(
-    "/Users/saattrupdan/gitsky/multi_agent_eval/data/evaluations/paper-preparation/release-audit"
-)
-PROJECT_ROOT = Path("/Users/saattrupdan/gitsky/multi_agent_eval")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+AUDIT_DIR = PROJECT_ROOT / "data/evaluations/paper-preparation/release-audit"
 
 
 def export_inputs(
@@ -42,14 +40,11 @@ def export_inputs(
         raise ValueError(f"unknown released languages: {sorted(missing)}")
     exclusions: dict[str, set[str]] = {}
     for item in exclusion_doc["excluded_examples"]:
-        exclusions.setdefault(item["language"], set()).add(str(item["source_key"]))
+        exclusions.setdefault(item["language"], set()).add(str(item["key"]))
+    unknown_lang = set(exclusions) - set(by_language)
+    if unknown_lang:
+        raise ValueError(f"unknown exclusion languages: {sorted(unknown_lang)}")
     output_dir.mkdir(parents=True, exist_ok=True)
-    manifest: dict[str, object] = {
-        "resource": RESOURCE,
-        "revision": REVISION,
-        "exclusions": exclusion_doc["version"],
-        "languages": {},
-    }
     lang_manifest: dict[str, object] = {}
     for language in languages:
         rows = []
@@ -60,9 +55,9 @@ def export_inputs(
             if digest != entry["sha256"]:
                 raise ValueError(f"snapshot hash mismatch: {path}")
             for row in Dataset.from_parquet(str(path)):
-                key = str(row.get("id", row.get("source_key", "")))
+                key = str(row.get("key", ""))
                 if not key:
-                    raise ValueError("snapshot row lacks source key")
+                    raise ValueError("snapshot row lacks key")
                 if key in keys_seen:
                     raise ValueError(f"duplicate source key {key!r}")
                 keys_seen.add(key)
@@ -80,12 +75,7 @@ def export_inputs(
                     {"instruction_id_list": ids, "kwargs": sparse}, ensure_ascii=False
                 )
                 rows.append(
-                    {
-                        "text": row["prompt"],
-                        "target_text": ref,
-                        "source_key": key,
-                        "source_order": len(rows),
-                    }
+                    {"text": row["prompt"], "target_text": ref, "source_key": key}
                 )
         unknown = exclusions.get(language, set()) - keys_seen
         if unknown:
@@ -95,17 +85,24 @@ def export_inputs(
         dest = output_dir / f"multi-ifeval-frozen-{language}.csv"
         with dest.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(
-                handle, fieldnames=["text", "target_text", "source_key", "source_order"]
+                handle, fieldnames=["text", "target_text", "source_key"]
             )
             writer.writeheader()
             writer.writerows(rows)
         lang_manifest[language] = {
             "path": dest.name,
             "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
+            "source_rows": len(keys_seen),
+            "excluded_rows": len(keys_seen & exclusions.get(language, set())),
             "rows": len(rows),
             "source_keys": [r["source_key"] for r in rows],
         }
-    manifest["languages"] = lang_manifest
+    manifest: dict[str, object] = {
+        "resource": RESOURCE,
+        "revision": REVISION,
+        "exclusions": exclusion_doc["version"],
+        "languages": lang_manifest,
+    }
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     )
@@ -117,25 +114,27 @@ def configs(
     languages: list[str],
     language_objects: dict[str, Language],
     smoke: bool = False,
+    max_generated_tokens: int | None = None,
 ) -> list[DatasetConfig]:
     """Build native EuroEval configs for exported CSV files."""
-    result = []
-    for code in languages:
-        file = output_dir / f"multi-ifeval-frozen-{code}.csv"
-        result.append(
-            DatasetConfig(
-                name=f"multi-ifeval-frozen-{code}{'-smoke' if smoke else ''}",
-                pretty_name=f"MultiIFEval frozen {code}",
-                source={code: str(file)},
-                task=INSTRUCTION_FOLLOWING,
-                languages=[language_objects[code]],
-                train_split=None,
-                val_split=None,
-                test_split="test",
-                bootstrap_samples=True,
-                unofficial=True,
-                input_column="text",
-                target_column="target_text",
-            )
+    return [
+        DatasetConfig(
+            name=(
+                f"multi-ifeval-{code}-{hashlib.sha256((output_dir / f'multi-ifeval-frozen-{code}.csv').read_bytes()).hexdigest()[:12]}"
+                f"{'-smoke' if smoke else ''}-tokens-{max_generated_tokens or 'default'}"
+            ),
+            pretty_name=f"MultiIFEval frozen {code}",
+            source={"test": str(output_dir / f"multi-ifeval-frozen-{code}.csv")},
+            task=INSTRUCTION_FOLLOWING,
+            languages=[language_objects[code]],
+            train_split=None,
+            val_split=None,
+            test_split="test",
+            bootstrap_samples=True,
+            unofficial=True,
+            input_column="text",
+            target_column="target_text",
+            max_generated_tokens=max_generated_tokens,
         )
-    return result
+        for code in languages
+    ]

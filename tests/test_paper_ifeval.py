@@ -15,19 +15,19 @@ def test_export_preserves_sparse_references_order_and_exclusions(tmp_path):
     table = pa.Table.from_pylist(
         [
             {
-                "id": 1,
+                "key": "1",
                 "prompt": "first\nline",
                 "instruction_id_list": ["a"],
                 "kwargs": [{"x": "yes", "optional": None}],
             },
             {
-                "id": 2,
+                "key": "2",
                 "prompt": "excluded",
                 "instruction_id_list": ["b"],
                 "kwargs": [{}],
             },
             {
-                "id": 3,
+                "key": "3",
                 "prompt": "last",
                 "instruction_id_list": ["c"],
                 "kwargs": [{"z": 2}],
@@ -52,7 +52,7 @@ def test_export_preserves_sparse_references_order_and_exclusions(tmp_path):
                 "resource": manifest[0]["dataset"],
                 "revision": manifest[0]["revision"],
                 "version": "v1",
-                "excluded_examples": [{"language": "xx", "source_key": 2}],
+                "excluded_examples": [{"language": "xx", "key": "2"}],
             }
         )
     )

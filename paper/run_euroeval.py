@@ -12,7 +12,10 @@ from ifeval_euroeval import AUDIT_DIR, PROJECT_ROOT, configs, export_inputs
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", action="append", required=True, help="Model ID")
+    parser.add_argument("--model", action="append", help="Model ID")
+    parser.add_argument("--audit-dir", type=Path, default=AUDIT_DIR)
+    parser.add_argument("--project-root", type=Path, default=PROJECT_ROOT)
+    parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--api-base", help="OpenAI-compatible inference API base URL")
     parser.add_argument("--generative-type", choices=("instruction_tuned", "reasoning"))
     parser.add_argument("--max-generated-tokens", type=int)
@@ -29,7 +32,7 @@ def main() -> None:
         parser.error("--max-examples must be positive")
     if args.max_generated_tokens is not None and args.max_generated_tokens < 1:
         parser.error("--max-generated-tokens must be positive")
-    manifest = json.loads((AUDIT_DIR / "frozen-file-manifest.json").read_text())
+    manifest = json.loads((args.audit_dir / "frozen-file-manifest.json").read_text())
     released = sorted(
         {
             e["language"]
@@ -41,27 +44,33 @@ def main() -> None:
     if not set(selected) <= set(released):
         parser.error("one or more languages are not in the frozen release")
     export_inputs(
-        AUDIT_DIR, PROJECT_ROOT, args.input_dir, selected, limit=args.max_examples
+        args.audit_dir,
+        args.project_root,
+        args.input_dir,
+        selected,
+        limit=args.max_examples,
     )
     if args.export_only:
         return
+    if not args.model:
+        parser.error("--model is required unless --export-only is used")
     registry = {
-        getattr(euro_languages, name).code_1: getattr(euro_languages, name)
+        language.code: language
         for name in dir(euro_languages)
-        if name.isupper() and hasattr(getattr(euro_languages, name), "code_1")
+        if name.isupper()
+        and isinstance(
+            (language := getattr(euro_languages, name)), euro_languages.Language
+        )
+        and language.code
     }
-    registry.update(
-        {
-            getattr(euro_languages, name).code_3: getattr(euro_languages, name)
-            for name in dir(euro_languages)
-            if name.isupper() and hasattr(getattr(euro_languages, name), "code_3")
-        }
-    )
-    missing = set(selected) - set(registry)
-    if missing:
-        parser.error(f"EuroEval has no language object for {sorted(missing)}")
+    for code in selected:
+        registry.setdefault(code, euro_languages.Language(code=code, name=code))
     datasets = configs(
-        args.input_dir, selected, registry, smoke=args.max_examples is not None
+        args.input_dir,
+        selected,
+        registry,
+        smoke=args.max_examples is not None,
+        max_generated_tokens=args.max_generated_tokens,
     )
     Benchmarker(
         dataset=datasets,
@@ -74,6 +83,7 @@ def main() -> None:
         generative_type=GenerativeType[args.generative_type.upper()]
         if args.generative_type
         else None,
+        cache_dir=str(args.cache_dir) if args.cache_dir else None,
     ).benchmark(model=args.model)
 
 
